@@ -326,15 +326,25 @@ try {
     }
     mesh(charm,new THREE.CapsuleGeometry(.035,.2,4,8),gold,0,-.04,.09);
   },1.12);
-  // Birthday letter with a raised seal and a readable message in the overlay.
+  const letterCanvas=document.createElement('canvas'); letterCanvas.width=1024; letterCanvas.height=1400;
+  const letterContext=letterCanvas.getContext('2d');
+  letterContext.clearRect(0,0,letterCanvas.width,letterCanvas.height);
+  letterContext.fillStyle='#783552'; letterContext.textAlign='left'; letterContext.textBaseline='middle';
+  letterContext.font='46px Georgia, serif';
+  [
+    ['Do you realize this is',400],
+    ['the day all your',520],
+    ['problems started? 😂',640],
+    ['Anyway, happy',820],
+    ['birthday! ❤️',940]
+  ].forEach(([line,y])=>letterContext.fillText(line,90,y));
+  const letterTexture=new THREE.CanvasTexture(letterCanvas); letterTexture.colorSpace=THREE.SRGBColorSpace;
+  // Birthday letter with a raised seal and a readable message.
   makeGift('A birthday letter',g=>{
     mesh(g,new THREE.BoxGeometry(2.3,3.2,.12),mat('#fffaf0'),0,0,0);
     mesh(g,new THREE.BoxGeometry(2.1,3,.018),mat('#ffd7e8'),0,0,.07);
-    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.84,.09);
-    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.52,.09);
-    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.2,.09);
-    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,-.12,.09);
-    mesh(g,new THREE.BoxGeometry(1.3,.025,.02),mat('#e9a1bd'),-.08,-.44,.09);
+    const message=new THREE.Mesh(new THREE.PlaneGeometry(1.95,3),new THREE.MeshBasicMaterial({map:letterTexture,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    message.position.set(0,0,.092); g.add(message);
     const seal=mesh(g,new THREE.SphereGeometry(.19,20,16),mat('#f15a9b',.35),-.7,1.12,.12);
     seal.scale.set(1,1,.4);
     mesh(g,new THREE.SphereGeometry(.075,14,12),mat('#fff0a6',.25),-.7,1.12,.2).scale.set(1,1,.35);
@@ -425,11 +435,11 @@ try {
         'A glass snow globe — tap it for a Christmas tune.',
         'A pink muffin — tap it to take a bite!',
         'A pink pepper spray — press and hold to spray; release to stop.',
-        'A photo frame with teddy.png — tap to take a picture.',
+        'tap to take a picture.',
         'A butterfly bracelet — tap to attract the blue butterflies.',
-        'A letter, from the heart — tap to open it.'
+        ''
       ];
-      hint.textContent = messages[i] + (i===6 ? ' — Happy birthday! Wishing you a day full of joy, laughter, and lovely surprises. 💗' : '');
+      hint.textContent = messages[i] + (i===6 ? ' ' : '');
       nextBtn.textContent=i===gifts.length-1?'Finish ✨':'Next gift →';
       nextBtn.disabled=false;
     } else {
@@ -537,10 +547,10 @@ try {
       [880,1175,1397].forEach((note,i)=>playTone(note,.28,'sine',.04,i*.1));
       gift.userData.braceletSpin=performance.now()+900;
       attractButterflies();
-      hint.textContent='Blue butterflies flutter to the bracelet, then fly away again.';
+      hint.textContent='Tap the bracelet';
     }else{
       playNoise(.32,700,.045); playTone(659,.22,'sine',.035,.04);
-      hint.textContent='A little note, opened just for you.';
+      hint.textContent='A little note';
     }
   }
   function next(){
@@ -614,7 +624,7 @@ try {
     if(!dragging||e.pointerId!==dragPointerId)return;
     const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
     orbitTheta-=dx*.008;
-    orbitPhi=THREE.MathUtils.clamp(orbitPhi+dy*.008,.035,Math.PI/2-.035);
+    orbitPhi=THREE.MathUtils.clamp(orbitPhi-dy*.008,.035,Math.PI/2-.035);
   });
 
   function resize(){camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<600?44:40;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
