@@ -11,9 +11,6 @@
     background:radial-gradient(circle at 50% 25%,#fff9fd,#f9c9e1 65%,#e99bc5); }
   #stage { position:fixed; inset:0; }
   canvas { display:block; width:100%; height:100%; touch-action:none; }
-  .top { position:fixed; top:14px; left:14px; right:14px; display:flex; justify-content:space-between; align-items:center; pointer-events:none; }
-  .pill { pointer-events:auto; border:1px solid #ffffffb8; background:#ffffffc9; backdrop-filter:blur(10px);
-    padding:9px 14px; border-radius:999px; box-shadow:0 5px 18px #9b3c7130; font-size:13px; font-weight:700; }
   #hint { position:fixed; left:50%; transform:translateX(-50%); bottom:100px; width:max-content; max-width:calc(100% - 28px);
     text-align:center; background:#fffaf2e8; padding:10px 16px; border-radius:16px; box-shadow:0 6px 24px #8d356033;
     font-size:14px; line-height:1.45; }
@@ -21,21 +18,15 @@
   button { border:0; border-radius:999px; padding:13px 24px; font-size:15px; font-weight:800; cursor:pointer;
     color:white; background:linear-gradient(135deg,#ff78b5,#d9438d); box-shadow:0 8px 20px #a72c6845; }
   button:disabled { opacity:.42; cursor:default; }
-  #reset { background:#fff; color:#a72c68; border:1px solid #efb5d1; }
   #error { display:none; position:fixed; inset:15px; padding:20px; border-radius:18px; background:#fff; color:#7b174c; z-index:10; overflow:auto; }
-  @media(max-width:520px){ .pill{font-size:11px;padding:8px 11px} #hint{bottom:92px;font-size:12px} button{padding:12px 19px} }
+  @media(max-width:520px){ #hint{bottom:92px;font-size:12px} button{padding:12px 19px} }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div class="top">
-  <div class="pill">🎀 A little birthday surprise</div>
-  <div class="pill" id="counter">Tap the box</div>
-</div>
-<div id="hint">Tap the gift box to open your surprise · drag to orbit around it.</div>
+<div id="hint">Tap the box to open · drag to orbit · pinch to zoom.</div>
 <div class="controls">
-  <button id="next" disabled>Next gift →</button>
-  <button id="reset">Start over ↻</button>
+  <button id="next">Open the box →</button>
 </div>
 <div id="error"></div>
 <script type="module">
@@ -43,9 +34,7 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const stage = document.querySelector('#stage');
 const hint = document.querySelector('#hint');
-const counter = document.querySelector('#counter');
 const nextBtn = document.querySelector('#next');
-const resetBtn = document.querySelector('#reset');
 const errorBox = document.querySelector('#error');
 
 try {
@@ -312,15 +301,15 @@ try {
     texture.colorSpace=THREE.SRGBColorSpace;
   },undefined,error=>console.error('Could not load teddy.png',error));
   makeGift('A photo frame with your teddy',g=>{
-    mesh(g,new THREE.BoxGeometry(1.64,2.12,.2),gold,0,0,0);
-    mesh(g,new THREE.BoxGeometry(1.4,1.87,.08),mat('#fff8fb'),0,0,.12);
-    const photo=new THREE.Mesh(new THREE.PlaneGeometry(1.26,1.78),new THREE.MeshStandardMaterial({map:photoTexture,roughness:.65}));
+    mesh(g,new THREE.BoxGeometry(2.3,3.2,.2),gold,0,0,0);
+    mesh(g,new THREE.BoxGeometry(2.1,3,.08),mat('#fff8fb'),0,0,.12);
+    const photo=new THREE.Mesh(new THREE.PlaneGeometry(1.95,3),new THREE.MeshStandardMaterial({map:photoTexture,roughness:.65}));
     photo.position.set(0,0,.18); photo.castShadow=true; g.add(photo);
-    const flash=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.82),new THREE.MeshBasicMaterial({color:'#fffdf8',transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
+    const flash=new THREE.Mesh(new THREE.PlaneGeometry(2,3.05),new THREE.MeshBasicMaterial({color:'#fffdf8',transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
     flash.position.set(0,0,.205); flash.visible=false; g.add(flash); g.userData.photoFlashMesh=flash;
-    mesh(g,new THREE.SphereGeometry(.09,16,12),mat('#ff75ad'),-.57,-.88,.21);
-    mesh(g,new THREE.SphereGeometry(.09,16,12),mat('#ff75ad'),.57,-.88,.21);
-  },.95);
+    mesh(g,new THREE.SphereGeometry(.1,16,12),mat('#ff75ad'),-.86,-1.42,.21);
+    mesh(g,new THREE.SphereGeometry(.1,16,12),mat('#ff75ad'),.86,-1.42,.21);
+  },1.05);
   // Butterfly charm bracelet with alternating pastel beads.
   makeGift('A butterfly bracelet',g=>{
     const loop=mesh(g,new THREE.TorusGeometry(.78,.075,14,64),mat('#e8b44e',.25,.72),0,0,0);
@@ -339,14 +328,16 @@ try {
   },1.12);
   // Birthday letter with a raised seal and a readable message in the overlay.
   makeGift('A birthday letter',g=>{
-    mesh(g,new THREE.BoxGeometry(2.05,1.48,.1),mat('#fffaf0'),0,0,0);
-    mesh(g,new THREE.BoxGeometry(1.88,1.31,.018),mat('#ffd7e8'),0,0,.06);
-    mesh(g,new THREE.BoxGeometry(1.45,.025,.02),mat('#e9a1bd'),.05,.23,.08);
-    mesh(g,new THREE.BoxGeometry(1.45,.025,.02),mat('#e9a1bd'),.05,.05,.08);
-    mesh(g,new THREE.BoxGeometry(1.12,.025,.02),mat('#e9a1bd'),-.12,-.13,.08);
-    const seal=mesh(g,new THREE.SphereGeometry(.19,20,16),mat('#f15a9b',.35),-.65,.4,.11);
+    mesh(g,new THREE.BoxGeometry(2.3,3.2,.12),mat('#fffaf0'),0,0,0);
+    mesh(g,new THREE.BoxGeometry(2.1,3,.018),mat('#ffd7e8'),0,0,.07);
+    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.84,.09);
+    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.52,.09);
+    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,.2,.09);
+    mesh(g,new THREE.BoxGeometry(1.55,.025,.02),mat('#e9a1bd'),.05,-.12,.09);
+    mesh(g,new THREE.BoxGeometry(1.3,.025,.02),mat('#e9a1bd'),-.08,-.44,.09);
+    const seal=mesh(g,new THREE.SphereGeometry(.19,20,16),mat('#f15a9b',.35),-.7,1.12,.12);
     seal.scale.set(1,1,.4);
-    mesh(g,new THREE.SphereGeometry(.075,14,12),mat('#fff0a6',.25),-.65,.4,.19).scale.set(1,1,.35);
+    mesh(g,new THREE.SphereGeometry(.075,14,12),mat('#fff0a6',.25),-.7,1.12,.2).scale.set(1,1,.35);
   },1.05);
 
   const previewSlots=[
@@ -354,7 +345,7 @@ try {
     [-.12,.91,-.22],[.18,.96,.22],[-.36,.78,.24],[.04,.72,-.25]
   ];
   const previewTilts=[[-.2,.1,.24],[.18,-.2,-.12],[-.12,.26,.08],[.22,.13,-.25],[-.1,-.28,.2],[.16,.34,-.16],[-.2,-.1,.13]];
-  const previewScale=.26;
+  const previewScale=.33;
   const boxContents=new THREE.Group(); boxContents.visible=false; box.add(boxContents);
   const previews=gifts.map((gift,i)=>{
     const savedUserData=gift.group.userData;
@@ -369,17 +360,6 @@ try {
     boxContents.add(preview); return preview;
   });
 
-  const ending=new THREE.Group(); ending.visible=false; ending.position.set(0,2.2,0); scene.add(ending);
-  const heartShape=new THREE.Shape();
-  heartShape.moveTo(0,-.58); heartShape.bezierCurveTo(-.25,-.28,-.85,.05,-.85,.53);
-  heartShape.bezierCurveTo(-.85,1.02,-.22,1.08,0,.62);
-  heartShape.bezierCurveTo(.22,1.08,.85,1.02,.85,.53);
-  heartShape.bezierCurveTo(.85,.05,.25,-.28,0,-.58);
-  const heart=mesh(ending,new THREE.ExtrudeGeometry(heartShape,{depth:.22,bevelEnabled:true,bevelSegments:4,steps:1,bevelSize:.06,bevelThickness:.06}),mat('#ff579e',.28),0,0,0);
-  heart.rotation.x=0;
-  mesh(ending,new THREE.SphereGeometry(.12,16,12),gold,-.48,.52,.2);
-  mesh(ending,new THREE.SphereGeometry(.12,16,12),gold,.48,.52,.2);
-
   // A soft contact shadow and a little pedestal glow
   const halo = new THREE.Mesh(new THREE.CircleGeometry(2.5,48),new THREE.MeshBasicMaterial({color:'#ffacd0',transparent:true,opacity:.22}));
   halo.rotation.x=-Math.PI/2; halo.position.y=.19; scene.add(halo);
@@ -388,7 +368,8 @@ try {
   let pointerDown=null, introStarted=0, animationToken=0;
   const clock=new THREE.Clock();
   const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
-  let dragging=false, lastX=0, lastY=0;
+  let dragging=false, lastX=0, lastY=0, dragPointerId=null, pinchDistance=null, pinchGesture=false;
+  const activePointers=new Map();
   let sprayPointerId=null, sprayCursor=0, sprayNextEmission=0;
   let butterflyMode='idle', butterflySequenceStart=0;
   function giftHitTest(index,x,y){
@@ -396,6 +377,10 @@ try {
     pointer.set((x-rect.left)/rect.width*2-1,-((y-rect.top)/rect.height*2-1));
     raycaster.setFromCamera(pointer,camera);
     return raycaster.intersectObject(gifts[index].group,true).length>0;
+  }
+  function getPinchDistance(){
+    const points=Array.from(activePointers.values()).slice(0,2);
+    return points.length===2?Math.hypot(points[0].x-points[1].x,points[0].y-points[1].y):0;
   }
   function emitSprayPuff(){
     const spray=gifts[3].group.userData.spray, puff=spray[sprayCursor++%spray.length], i=sprayCursor;
@@ -430,8 +415,7 @@ try {
     introReady=true;
     butterflyMode='idle'; butterflies.visible=false;
     hint.textContent='The butterflies flew away! Tap to see your first gift.';
-    counter.textContent='A little magic ✨';
-    nextBtn.textContent='Continue →'; nextBtn.disabled=false;
+    nextBtn.textContent='Open first gift →'; nextBtn.disabled=false;
   }
   function showGift(i){
     gifts.forEach((gift,j)=>gift.group.visible=j===i);
@@ -442,16 +426,15 @@ try {
         'A pink muffin — tap it to take a bite!',
         'A pink pepper spray — press and hold to spray; release to stop.',
         'A photo frame with teddy.png — tap to take a picture.',
-        'A butterfly bracelet — tap it to hear it sparkle.',
+        'A butterfly bracelet — tap to attract the blue butterflies.',
         'A letter, from the heart — tap to open it.'
       ];
       hint.textContent = messages[i] + (i===6 ? ' — Happy birthday! Wishing you a day full of joy, laughter, and lovely surprises. 💗' : '');
-      counter.textContent=`Gift ${i+1} of ${gifts.length}`;
       nextBtn.textContent=i===gifts.length-1?'Finish ✨':'Next gift →';
       nextBtn.disabled=false;
     } else {
-      hint.textContent='Tap the gift box to open your surprise · drag to orbit around it.';
-      counter.textContent='Tap the box'; nextBtn.disabled=true; nextBtn.textContent='Next gift →';
+      hint.textContent='Tap the box to open · drag to orbit · pinch to zoom.';
+      nextBtn.disabled=false; nextBtn.textContent='Open the box →';
     }
   }
   function reset(){
@@ -459,6 +442,7 @@ try {
     opened=false; openingComplete=false; introReady=false; butterfliesRemaining=0; current=-1; busy=false; ended=false; lidPivot.rotation.x=0;
     butterflyMode='idle';
     lidPivot.position.y=2.12; box.position.set(0,0,0); box.rotation.set(0,0,0);
+    orbitTheta=0; orbitPhi=.96; orbitRadius=9.4;
     gifts.forEach(x=>{x.group.visible=false;x.group.position.set(0,2.8,0);x.group.rotation.fromArray(x.group.userData.initialRotation)});
     butterflies.visible=false; butterflies.children.forEach(b=>b.visible=true);
     boxContents.visible=false; previews.forEach((preview,i)=>{
@@ -471,11 +455,12 @@ try {
     gifts[1].group.userData.globePulse=0; gifts[5].group.userData.braceletSpin=0;
     eatingAudio.pause(); eatingAudio.currentTime=0; stopSpray();
     christmasAudio.pause(); christmasAudio.currentTime=0;
-    ending.visible=false; box.visible=true; showGift(-1);
+    box.visible=true; showGift(-1);
   }
   function openBox(){
     if(opened||busy)return;
     opened=true; busy=true; openingComplete=false; introReady=false;
+    nextBtn.disabled=true; nextBtn.textContent='Opening…';
     boxContents.visible=true; previews.forEach(preview=>preview.visible=true);
     butterflies.visible=true; butterflyMode='opening'; introStarted=clock.getElapsedTime();
     butterfliesRemaining=butterflies.children.length;
@@ -567,54 +552,69 @@ try {
       return;
     }
     if(ended)return;
-    if(current===2&&gifts[2].group.userData.muffin.bites<gifts[2].group.userData.muffin.totalBites){
-      hint.textContent='Keep tapping the muffin for all three bites before moving on.';
-      return;
-    }
     stopSpray(); christmasAudio.pause(); christmasAudio.currentTime=0;
     eatingAudio.pause(); eatingAudio.currentTime=0;
     if(current===gifts.length-1){
-      gifts.forEach(item=>item.group.visible=false);
-      boxContents.visible=false; box.visible=false;
-      ending.visible=true; ended=true; nextBtn.disabled=true; nextBtn.textContent='The end 💗';
-      hint.textContent='That’s everything — I hope your day is as lovely as you are. 💗';
-      counter.textContent='Surprise complete';
+      reset();
       return;
     }
     current++; showGift(current); launchGift(current);
   }
   nextBtn.addEventListener('click',next);
-  resetBtn.addEventListener('click',reset);
   renderer.domElement.addEventListener('pointerdown',e=>{
+    activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    renderer.domElement.setPointerCapture(e.pointerId);
+    if(activePointers.size>1){
+      pinchGesture=true; pointerDown=null; dragging=false; dragPointerId=null;
+      pinchDistance=getPinchDistance(); return;
+    }
     pointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
+    dragPointerId=e.pointerId;
     dragging=true; lastX=e.clientX; lastY=e.clientY;
     if(opened&&current===3&&!busy&&giftHitTest(3,e.clientX,e.clientY)){
       dragging=false; startSpray(e.pointerId);
-      renderer.domElement.setPointerCapture(e.pointerId);
     }
   });
-  renderer.domElement.addEventListener('pointerup',e=>{
+  function finishPointer(e,cancelled=false){
     stopSpray(e.pointerId);
-    if(!pointerDown||pointerDown.id!==e.pointerId)return;
-    const moved=Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y); pointerDown=null;
-    dragging=false;
+    activePointers.delete(e.pointerId);
+    if(activePointers.size===1){
+      const [[id,position]]=activePointers.entries();
+      dragPointerId=id; lastX=position.x; lastY=position.y; dragging=sprayPointerId===null;
+      return;
+    }
+    if(activePointers.size>1){dragging=false;pinchDistance=getPinchDistance();return;}
+    dragging=false; dragPointerId=null; pinchDistance=null;
+    const wasPinching=pinchGesture; pinchGesture=false;
+    const start=pointerDown; pointerDown=null;
+    if(cancelled||wasPinching||!start||start.id!==e.pointerId)return;
+    const moved=Math.hypot(e.clientX-start.x,e.clientY-start.y);
     if(moved<9){
       if(!opened) openBox();
       else if(introReady&&current===-1) next();
       else if(current>=0&&!busy&&current!==3&&giftHitTest(current,e.clientX,e.clientY))interactGift(current);
     }
+  }
+  renderer.domElement.addEventListener('pointerup',e=>finishPointer(e));
+  renderer.domElement.addEventListener('pointercancel',e=>finishPointer(e,true));
+  window.addEventListener('blur',()=>{
+    stopSpray(); activePointers.clear(); pointerDown=null; dragging=false; pinchDistance=null; pinchGesture=false;
   });
-  window.addEventListener('pointerup',e=>{dragging=false;stopSpray(e.pointerId);});
-  renderer.domElement.addEventListener('pointercancel',e=>{dragging=false;stopSpray(e.pointerId);});
-  window.addEventListener('blur',()=>stopSpray());
   renderer.domElement.addEventListener('wheel',e=>{
-  orbitRadius=THREE.MathUtils.clamp(orbitRadius+e.deltaY*.008,5.2,14.5);
+    orbitRadius=THREE.MathUtils.clamp(orbitRadius+e.deltaY*.008,5.2,14.5);
   },{passive:true});
   renderer.domElement.addEventListener('pointermove',e=>{
-    if(!dragging)return;
-  const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
-  orbitTheta-=dx*.008;
-  orbitPhi=THREE.MathUtils.clamp(orbitPhi+dy*.008,.035,Math.PI-.035);
+    const position=activePointers.get(e.pointerId);
+    if(position){position.x=e.clientX;position.y=e.clientY;}
+    if(activePointers.size>1){
+      const nextDistance=getPinchDistance();
+      if(pinchDistance&&nextDistance)orbitRadius=THREE.MathUtils.clamp(orbitRadius*pinchDistance/nextDistance,5.2,14.5);
+      pinchDistance=nextDistance; dragging=false; return;
+    }
+    if(!dragging||e.pointerId!==dragPointerId)return;
+    const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
+    orbitTheta-=dx*.008;
+    orbitPhi=THREE.MathUtils.clamp(orbitPhi+dy*.008,.035,Math.PI/2-.035);
   });
 
   function resize(){camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<600?44:40;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
@@ -725,7 +725,6 @@ try {
       });
       if(butterfliesRemaining===0){butterflies.visible=false;butterflyMode='idle';}
     }
-    if(ending.visible){ending.rotation.y=Math.sin(t*.8)*.16; ending.position.y=2.2+Math.sin(t*1.6)*.08;}
     renderer.render(scene,camera);
   }
   reset(); animate();
