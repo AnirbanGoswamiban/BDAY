@@ -1,0 +1,740 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Birthday Surprise Gift Box</title>
+<style>
+  :root { --pink:#ff6fae; --deep:#a72c68; --cream:#fff7fb; }
+  * { box-sizing:border-box }
+  body { margin:0; overflow:hidden; font-family:system-ui,-apple-system,Segoe UI,sans-serif; color:#6c2450;
+    background:radial-gradient(circle at 50% 25%,#fff9fd,#f9c9e1 65%,#e99bc5); }
+  #stage { position:fixed; inset:0; }
+  canvas { display:block; width:100%; height:100%; touch-action:none; }
+  .top { position:fixed; top:14px; left:14px; right:14px; display:flex; justify-content:space-between; align-items:center; pointer-events:none; }
+  .pill { pointer-events:auto; border:1px solid #ffffffb8; background:#ffffffc9; backdrop-filter:blur(10px);
+    padding:9px 14px; border-radius:999px; box-shadow:0 5px 18px #9b3c7130; font-size:13px; font-weight:700; }
+  #hint { position:fixed; left:50%; transform:translateX(-50%); bottom:100px; width:max-content; max-width:calc(100% - 28px);
+    text-align:center; background:#fffaf2e8; padding:10px 16px; border-radius:16px; box-shadow:0 6px 24px #8d356033;
+    font-size:14px; line-height:1.45; }
+  .controls { position:fixed; left:0; right:0; bottom:18px; display:flex; justify-content:center; gap:10px; padding:0 14px; }
+  button { border:0; border-radius:999px; padding:13px 24px; font-size:15px; font-weight:800; cursor:pointer;
+    color:white; background:linear-gradient(135deg,#ff78b5,#d9438d); box-shadow:0 8px 20px #a72c6845; }
+  button:disabled { opacity:.42; cursor:default; }
+  #reset { background:#fff; color:#a72c68; border:1px solid #efb5d1; }
+  #error { display:none; position:fixed; inset:15px; padding:20px; border-radius:18px; background:#fff; color:#7b174c; z-index:10; overflow:auto; }
+  @media(max-width:520px){ .pill{font-size:11px;padding:8px 11px} #hint{bottom:92px;font-size:12px} button{padding:12px 19px} }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="top">
+  <div class="pill">🎀 A little birthday surprise</div>
+  <div class="pill" id="counter">Tap the box</div>
+</div>
+<div id="hint">Tap the gift box to open your surprise · drag to orbit around it.</div>
+<div class="controls">
+  <button id="next" disabled>Next gift →</button>
+  <button id="reset">Start over ↻</button>
+</div>
+<div id="error"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const stage = document.querySelector('#stage');
+const hint = document.querySelector('#hint');
+const counter = document.querySelector('#counter');
+const nextBtn = document.querySelector('#next');
+const resetBtn = document.querySelector('#reset');
+const errorBox = document.querySelector('#error');
+
+try {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#f8d7e9');
+  scene.fog = new THREE.Fog('#f8d7e9', 13, 27);
+
+  const camera = new THREE.PerspectiveCamera(40, innerWidth/innerHeight, .1, 100);
+  const cameraTarget=new THREE.Vector3(0,1.25,0);
+  let orbitTheta=0, orbitPhi=.96, orbitRadius=9.4;
+  camera.position.set(0,1.25+orbitRadius*Math.cos(orbitPhi),orbitRadius*Math.sin(orbitPhi));
+  camera.lookAt(cameraTarget);
+
+  const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  stage.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xffffff,0xb65d91,2.0));
+  const key = new THREE.DirectionalLight(0xffffff,2.5);
+  key.position.set(-5,10,7); key.castShadow=true; key.shadow.mapSize.set(1024,1024); scene.add(key);
+  const fill = new THREE.PointLight(0xffb7d8,1.2,20); fill.position.set(5,4,-4); scene.add(fill);
+
+  const mat = (color, rough=.65, metal=0) => new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+  const pink=mat('#f35b9d'), pale=mat('#ffb6d4'), ribbon=mat('#fff0f7'), gold=mat('#f5c85b',.28,.65);
+  const eatingAudio=new Audio(new URL('./minecrafteating.mp3',import.meta.url));
+  const christmasAudio=new Audio(new URL('./chirstmas.mp3',import.meta.url));
+  const sprayAudio=new Audio(new URL('./spray.mp3',import.meta.url));
+  eatingAudio.preload=christmasAudio.preload=sprayAudio.preload='auto';
+  sprayAudio.loop=true;
+  function playClip(audio,label){
+    audio.pause(); audio.currentTime=0;
+    const playback=audio.play();
+    if(playback)playback.catch(error=>console.error(`Could not play ${label}`,error));
+  }
+  let audioContext=null;
+  function getAudio(){
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContextClass)return null;
+    if(!audioContext)audioContext=new AudioContextClass();
+    if(audioContext.state==='suspended')audioContext.resume();
+    return audioContext;
+  }
+  function playTone(frequency,duration=.22,wave='sine',volume=.07,delay=0,slideTo=null){
+    const audio=getAudio(); if(!audio)return;
+    const start=audio.currentTime+delay, oscillator=audio.createOscillator(), gain=audio.createGain();
+    oscillator.type=wave; oscillator.frequency.setValueAtTime(frequency,start);
+    if(slideTo)oscillator.frequency.exponentialRampToValueAtTime(slideTo,start+duration);
+    gain.gain.setValueAtTime(.0001,start); gain.gain.linearRampToValueAtTime(volume,start+.012);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+    oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(start); oscillator.stop(start+duration+.02);
+  }
+  function playNoise(duration=.2,frequency=900,volume=.05){
+    const audio=getAudio(); if(!audio)return;
+    const length=Math.max(1,Math.floor(audio.sampleRate*duration)), buffer=audio.createBuffer(1,length,audio.sampleRate);
+    const data=buffer.getChannelData(0);
+    for(let i=0;i<length;i++)data[i]=Math.random()*2-1;
+    const source=audio.createBufferSource(), filter=audio.createBiquadFilter(), gain=audio.createGain();
+    source.buffer=buffer; filter.type='lowpass'; filter.frequency.value=frequency;
+    gain.gain.setValueAtTime(volume,audio.currentTime); gain.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+duration);
+    source.connect(filter); filter.connect(gain); gain.connect(audio.destination); source.start(); source.stop(audio.currentTime+duration);
+  }
+  function makeHandleLabel(){
+    const canvas=document.createElement('canvas'); canvas.width=512; canvas.height=128;
+    const context=canvas.getContext('2d');
+    context.clearRect(0,0,canvas.width,canvas.height); context.textAlign='center'; context.textBaseline='middle';
+    context.fillStyle='#fff8fd'; context.font='bold 58px Georgia, serif'; context.fillText('lil joys',256,56);
+    context.font='24px Georgia, serif'; context.fillText('little joys',256,102);
+    const texture=new THREE.CanvasTexture(canvas); texture.colorSpace=THREE.SRGBColorSpace; return texture;
+  }
+  const handleLabel=makeHandleLabel();
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(14,80),mat('#f5c3dc'));
+  floor.rotation.x=-Math.PI/2; floor.position.y=-.08; floor.receiveShadow=true; scene.add(floor);
+  const platform = new THREE.Mesh(new THREE.CylinderGeometry(4.6,4.8,.25,64),mat('#ffe8f3'));
+  platform.position.y=.05; platform.receiveShadow=true; scene.add(platform);
+
+  const box = new THREE.Group(); scene.add(box);
+  mesh(box,new THREE.BoxGeometry(3.2,.24,2.65),pink,0,.35,0);
+  mesh(box,new THREE.BoxGeometry(3.2,1.65,.2),pink,0,1.25,1.22);
+  mesh(box,new THREE.BoxGeometry(3.2,1.65,.2),pink,0,1.25,-1.22);
+  mesh(box,new THREE.BoxGeometry(.2,1.65,2.45),pink,1.5,1.25,0);
+  mesh(box,new THREE.BoxGeometry(.2,1.65,2.45),pink,-1.5,1.25,0);
+  mesh(box,new THREE.BoxGeometry(2.78,.035,2.25),mat('#fff1f7'),0,.49,0);
+  // Ribbon details remain on the outside, leaving the box interior visible.
+  mesh(box,new THREE.BoxGeometry(.38,1.7,.035),ribbon,0,1.25,1.33);
+  mesh(box,new THREE.BoxGeometry(.38,1.7,.035),ribbon,0,1.25,-1.33);
+  mesh(box,new THREE.BoxGeometry(.035,1.7,.38),ribbon,1.61,1.25,0);
+  mesh(box,new THREE.BoxGeometry(.035,1.7,.38),ribbon,-1.61,1.25,0);
+
+  const lidPivot = new THREE.Group(); lidPivot.position.set(0,2.12,-1.29); box.add(lidPivot);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(3.45,.42,2.9),mat('#ff8fbd'));
+  lid.position.set(0,.18,1.45); lid.castShadow=true; lidPivot.add(lid);
+  const lidStripe = new THREE.Mesh(new THREE.BoxGeometry(.44,.44,2.92),ribbon); lidStripe.position.set(0,.19,1.45); lidPivot.add(lidStripe);
+  const bow = new THREE.Group(); bow.position.set(0,.55,1.45); lidPivot.add(bow);
+  for(let i=0;i<2;i++){
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(.36,.09,12,32,.0,Math.PI*1.65),ribbon);
+    loop.rotation.z=i===0?-.55:Math.PI+.55; loop.position.x=i===0?-.28:.28; bow.add(loop);
+  }
+  const knot = new THREE.Mesh(new THREE.SphereGeometry(.17,20,16),gold); bow.add(knot);
+
+  // small floating sparkles
+  const sparkles = new THREE.Group(); scene.add(sparkles);
+  for(let i=0;i<32;i++){
+    const s=new THREE.Mesh(new THREE.SphereGeometry(.035+Math.random()*.035,8,8),mat(i%2?'#fff5a8':'#ffffff'));
+    s.position.set((Math.random()-.5)*8,1+Math.random()*4,(Math.random()-.5)*7); sparkles.add(s);
+  }
+
+  const butterflies=new THREE.Group(); butterflies.visible=false; scene.add(butterflies);
+  for(let i=0;i<9;i++){
+    const butterfly=new THREE.Group();
+    butterfly.userData.velocity=new THREE.Vector3();
+    butterfly.userData.flightStart=new THREE.Vector3();
+    const blue=mat(i%2?'#42b9ff':'#72d6ff',.32,.08);
+    mesh(butterfly,new THREE.CapsuleGeometry(.035,.22,4,8),mat('#254b78'),0,0,0);
+    for(const side of [-1,1]){
+      const pivot=new THREE.Group(); pivot.position.x=side*.035; butterfly.add(pivot);
+      const wing=mesh(pivot,new THREE.SphereGeometry(1,16,12),blue,side*.14,.04,0);
+      wing.scale.set(.19,.27,.045);
+      if(side<0) butterfly.userData.left=pivot; else butterfly.userData.right=pivot;
+    }
+    for(const side of [-1,1]){
+      const feeler=mesh(butterfly,new THREE.CylinderGeometry(.008,.012,.16,6),mat('#254b78'),side*.045,.16,.01);
+      feeler.rotation.z=side*.35;
+    }
+    butterflies.add(butterfly);
+  }
+
+  // Three-dimensional keepsakes for the tap-through surprise.
+  const gifts=[];
+  function makeGift(name, build, scale=1){
+    const g=new THREE.Group(); build(g); g.scale.setScalar(scale); g.userData.targetScale=scale;
+    g.userData.initialRotation=g.rotation.toArray();
+    g.visible=false; g.position.set(0,2.8,0); scene.add(g); gifts.push({name,group:g});
+  }
+  function mesh(g, geo, material, x=0,y=0,z=0){const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;}
+  const steel=new THREE.MeshStandardMaterial({color:'#cbd7e2',metalness:.94,roughness:.14});
+  // A polished steel keepsake knife with a vivid, doll-pink handle.
+  makeGift('A real knife with a Barbie-pink handle',g=>{
+    const handle=mesh(g,new THREE.CapsuleGeometry(.17,.78,8,20),mat('#ff48a1',.3),-.78,0,0);
+    handle.rotation.z=Math.PI/2;
+    mesh(g,new THREE.SphereGeometry(.18,20,16),mat('#f92791',.25),-1.28,0,0);
+    for(let i=0;i<5;i++){
+      const groove=mesh(g,new THREE.TorusGeometry(.155,.018,8,24),mat('#ffb4d7',.36),-.99+i*.105,0,0);
+      groove.rotation.y=Math.PI/2;
+    }
+    const guard=mesh(g,new THREE.BoxGeometry(.13,.5,.3),gold,-.16,0,0);
+    guard.rotation.z=-.08;
+    const bladeShape=new THREE.Shape();
+    bladeShape.moveTo(-.08,-.2); bladeShape.lineTo(1.35,-.2);
+    bladeShape.lineTo(2.22,0); bladeShape.lineTo(1.35,.2); bladeShape.lineTo(-.08,.2);
+    bladeShape.closePath();
+    mesh(g,new THREE.ExtrudeGeometry(bladeShape,{depth:.045,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.008,bevelThickness:.008}),steel,.02,0,-.02);
+    const fuller=mesh(g,new THREE.BoxGeometry(1.05,.014,.008),mat('#899dab',.2,.9),.77,.045,.035);
+    fuller.rotation.z=-.01;
+    const jewel=mesh(g,new THREE.SphereGeometry(.085,18,14),mat('#fff0a6',.18,.25),-1.28,.04,.16);
+    const lettering=new THREE.Mesh(new THREE.PlaneGeometry(.72,.18),new THREE.MeshBasicMaterial({map:handleLabel,transparent:true,side:THREE.DoubleSide,depthWrite:false}));
+    lettering.position.set(-.76,.015,.174); g.add(lettering);
+    g.rotation.z=-.12;
+  },1.15);
+  // A glass snow globe with a pink-and-gold pedestal and drifting snow.
+  makeGift('A glass snow globe',g=>{
+    const base=mesh(g,new THREE.CylinderGeometry(.72,.82,.22,48),mat('#ed5798',.3),0,-.67,0);
+    mesh(g,new THREE.CylinderGeometry(.82,.82,.1,48),gold,0,-.82,0);
+    mesh(g,new THREE.CylinderGeometry(.62,.72,.16,48),mat('#ff9ac4',.38),0,-.48,0);
+    const glass=new THREE.Mesh(new THREE.SphereGeometry(.82,40,32),new THREE.MeshPhysicalMaterial({
+      color:'#e4f7ff',roughness:.08,metalness:0,transmission:.6,thickness:.25,transparent:true,opacity:.5,depthWrite:false
+    }));
+    glass.position.y=.24; glass.castShadow=true; g.add(glass);
+    mesh(g,new THREE.ConeGeometry(.25,.62,8),mat('#66b987'),-.38,.02,-.08);
+    mesh(g,new THREE.CylinderGeometry(.07,.1,.2,10),mat('#9a613d'),-.38,-.39,-.08);
+    for(let i=0;i<4;i++){
+      const y=-.12+i*.13, x=-.38+(i%2?.1:-.08);
+      mesh(g,new THREE.SphereGeometry(.045,10,8),mat(i%2?'#f84e77':'#f6d46e',.3,.15),x,y,.17);
+    }
+    const sleighShape=new THREE.Shape();
+    sleighShape.moveTo(-.32,-.1); sleighShape.lineTo(.3,-.1); sleighShape.lineTo(.42,.02);
+    sleighShape.lineTo(.3,.16); sleighShape.lineTo(-.25,.16); sleighShape.lineTo(-.4,.03); sleighShape.closePath();
+    mesh(g,new THREE.ExtrudeGeometry(sleighShape,{depth:.15,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.02,bevelThickness:.02}),mat('#e84e76',.36),.22,-.31,.16);
+    mesh(g,new THREE.BoxGeometry(.8,.035,.035),gold,.22,-.43,.24);
+    mesh(g,new THREE.SphereGeometry(.15,16,12),mat('#cb354e'),.23,-.04,.23).scale.set(1,.9,.72);
+    mesh(g,new THREE.SphereGeometry(.1,16,12),mat('#ffd6ae'),.23,.14,.27);
+    mesh(g,new THREE.SphereGeometry(.09,16,12),mat('#fff7e8'),.23,.08,.34).scale.set(1,.62,.48);
+    mesh(g,new THREE.CylinderGeometry(.105,.025,.18,12),mat('#e23f5e'),.23,.3,.25);
+    mesh(g,new THREE.CylinderGeometry(.12,.12,.045,12),ribbon,.23,.22,.25);
+    mesh(g,new THREE.SphereGeometry(.035,10,8),ribbon,.23,.4,.25);
+    mesh(g,new THREE.SphereGeometry(.13,16,12),mat('#77b875'),.52,-.03,.22).scale.set(1,.82,.8);
+    const reindeer=mesh(g,new THREE.SphereGeometry(.13,16,12),mat('#986444'),-.13,-.1,.23);
+    reindeer.scale.set(1.35,.72,.72);
+    mesh(g,new THREE.CylinderGeometry(.06,.08,.21,10),mat('#986444'),-.02,.02,.23).rotation.z=-.42;
+    mesh(g,new THREE.SphereGeometry(.08,14,10),mat('#986444'),.04,.12,.24);
+    mesh(g,new THREE.SphereGeometry(.025,10,8),mat('#ff5b67'),.11,.1,.31);
+    for(const side of [-1,1]){
+      const antler=mesh(g,new THREE.CylinderGeometry(.012,.018,.2,6),gold,.02+side*.06,.26,.23);
+      antler.rotation.z=side*.38;
+      const tine=mesh(g,new THREE.CylinderGeometry(.01,.014,.12,6),gold,.02+side*.1,.33,.23);
+      tine.rotation.z=side*-.45;
+    }
+    const snow=[];
+    for(let i=0;i<24;i++){
+      const angle=Math.random()*Math.PI*2, radius=Math.random()*.55;
+      const flake=mesh(g,new THREE.SphereGeometry(.035+Math.random()*.025,8,8),mat('#fffefa',.25),Math.cos(angle)*radius,.02+Math.random()*.62,Math.sin(angle)*radius);
+      snow.push(flake);
+    }
+    g.userData.snow=snow;
+  },1.08);
+  // Pink muffin.
+  makeGift('A pink frosted muffin',g=>{
+    const versions=[];
+    function buildMuffinVersion(scale,biteCount,tilt){
+      const version=new THREE.Group(); version.scale.setScalar(scale); version.rotation.z=tilt; g.add(version);
+      const wrapper=new THREE.Group(); version.add(wrapper);
+      mesh(wrapper,new THREE.CylinderGeometry(.43,.3,.7,32),mat('#d98a55'),0,-.12,0);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4, stripe=mesh(wrapper,new THREE.BoxGeometry(.035,.62,.035),mat('#f5c18d'),Math.cos(a)*.32,-.12,Math.sin(a)*.32);
+        stripe.rotation.y=-a;
+      }
+      const cake=mesh(version,new THREE.SphereGeometry(.39,24,18),mat('#f3c984'),0,.12,0);
+      cake.scale.set(1,.75,1);
+      const frosting=mesh(version,new THREE.SphereGeometry(.48,24,18),mat('#ff86b8'),0,.35,0);
+      frosting.scale.set(1,.72,1);
+      for(let i=0;i<8;i++){
+        const a=i*2.4; mesh(version,new THREE.SphereGeometry(.045,10,8),gold,Math.cos(a)*.28,.53+Math.sin(a)*.13,Math.sin(a)*.28);
+      }
+      mesh(version,new THREE.SphereGeometry(.11,12,10),mat('#fff0a6'),0,.72,0);
+      for(let i=0;i<biteCount;i++){
+        const mark=mesh(version,new THREE.SphereGeometry(1,18,14),mat('#fff0d9'),-.28+i*.38,.38,.37);
+        mark.scale.set(.2,.17,.07);
+      }
+      versions.push(version);
+    }
+    buildMuffinVersion(1,0,0);
+    buildMuffinVersion(.83,1,-.12);
+    buildMuffinVersion(.66,2,.15);
+    versions.forEach((version,i)=>version.visible=i===0);
+    const crumbs=new THREE.Group(); g.add(crumbs);
+    for(let i=0;i<12;i++){
+      const angle=i*2.4, radius=.12+(i%3)*.06;
+      mesh(crumbs,new THREE.SphereGeometry(.035+(i%3)*.008,8,8),mat(i%2?'#f3c984':'#ff86b8'),Math.cos(angle)*radius,-.43,Math.sin(angle)*radius);
+    }
+    crumbs.visible=false;
+    g.userData.muffin={versions,crumbs,bites:0,totalBites:3};
+  },1.05);
+  // Pink party pepper-spray canister, shown as a decorative 3D prop.
+  makeGift('A pink pepper spray',g=>{
+    const can=mesh(g,new THREE.CylinderGeometry(.31,.35,.95,32),mat('#ff73ad',.3),0,-.04,0);
+    mesh(g,new THREE.CylinderGeometry(.34,.34,.11,32),gold,0,.49,0);
+    mesh(g,new THREE.CylinderGeometry(.12,.12,.19,20),mat('#fff0f7'),0,.63,0);
+    mesh(g,new THREE.BoxGeometry(.25,.13,.22),mat('#ff4d98'),.17,.65,0);
+    mesh(g,new THREE.BoxGeometry(.25,.38,.018),ribbon,0,-.04,.337);
+    mesh(g,new THREE.SphereGeometry(.075,16,12),gold,0,-.03,.36);
+    can.rotation.z=-.08;
+    const spray=[];
+    for(let i=0;i<22;i++){
+      const puff=mesh(g,new THREE.SphereGeometry(.06,10,8),new THREE.MeshBasicMaterial({color:i%2?'#ffb4db':'#fff4fb',transparent:true,opacity:.42,depthWrite:false}),.3,.67,0);
+      puff.visible=false; puff.userData.velocity=new THREE.Vector3(); puff.userData.age=0; spray.push(puff);
+    }
+    g.userData.spray=spray;
+  },1.05);
+  // Photo frame containing the supplied teddy.png image.
+  const photoTexture=new THREE.TextureLoader().load(new URL('./teddy.png',import.meta.url).href,texture=>{
+    texture.colorSpace=THREE.SRGBColorSpace;
+  },undefined,error=>console.error('Could not load teddy.png',error));
+  makeGift('A photo frame with your teddy',g=>{
+    mesh(g,new THREE.BoxGeometry(1.64,2.12,.2),gold,0,0,0);
+    mesh(g,new THREE.BoxGeometry(1.4,1.87,.08),mat('#fff8fb'),0,0,.12);
+    const photo=new THREE.Mesh(new THREE.PlaneGeometry(1.26,1.78),new THREE.MeshStandardMaterial({map:photoTexture,roughness:.65}));
+    photo.position.set(0,0,.18); photo.castShadow=true; g.add(photo);
+    const flash=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.82),new THREE.MeshBasicMaterial({color:'#fffdf8',transparent:true,opacity:.85,depthWrite:false,side:THREE.DoubleSide}));
+    flash.position.set(0,0,.205); flash.visible=false; g.add(flash); g.userData.photoFlashMesh=flash;
+    mesh(g,new THREE.SphereGeometry(.09,16,12),mat('#ff75ad'),-.57,-.88,.21);
+    mesh(g,new THREE.SphereGeometry(.09,16,12),mat('#ff75ad'),.57,-.88,.21);
+  },.95);
+  // Butterfly charm bracelet with alternating pastel beads.
+  makeGift('A butterfly bracelet',g=>{
+    const loop=mesh(g,new THREE.TorusGeometry(.78,.075,14,64),mat('#e8b44e',.25,.72),0,0,0);
+    loop.rotation.x=.14;
+    for(let i=0;i<18;i++){
+      const angle=i*Math.PI*2/18;
+      const bead=mesh(g,new THREE.SphereGeometry(.095,14,12),mat(i%2?'#ff8cbd':'#d7f4ff',.24,.12),Math.cos(angle)*.78,Math.sin(angle)*.78,.02);
+      bead.scale.set(1,1,.72);
+    }
+    const charm=new THREE.Group(); charm.position.set(.03,.83,.08); g.add(charm);
+    for(const side of [-1,1]){
+      const wing=mesh(charm,new THREE.SphereGeometry(.19,18,14),mat('#69c9ff',.26),side*.16,.08,.04);
+      wing.scale.set(.9,1.1,.35); wing.rotation.z=side*.45;
+    }
+    mesh(charm,new THREE.CapsuleGeometry(.035,.2,4,8),gold,0,-.04,.09);
+  },1.12);
+  // Birthday letter with a raised seal and a readable message in the overlay.
+  makeGift('A birthday letter',g=>{
+    mesh(g,new THREE.BoxGeometry(2.05,1.48,.1),mat('#fffaf0'),0,0,0);
+    mesh(g,new THREE.BoxGeometry(1.88,1.31,.018),mat('#ffd7e8'),0,0,.06);
+    mesh(g,new THREE.BoxGeometry(1.45,.025,.02),mat('#e9a1bd'),.05,.23,.08);
+    mesh(g,new THREE.BoxGeometry(1.45,.025,.02),mat('#e9a1bd'),.05,.05,.08);
+    mesh(g,new THREE.BoxGeometry(1.12,.025,.02),mat('#e9a1bd'),-.12,-.13,.08);
+    const seal=mesh(g,new THREE.SphereGeometry(.19,20,16),mat('#f15a9b',.35),-.65,.4,.11);
+    seal.scale.set(1,1,.4);
+    mesh(g,new THREE.SphereGeometry(.075,14,12),mat('#fff0a6',.25),-.65,.4,.19).scale.set(1,1,.35);
+  },1.05);
+
+  const previewSlots=[
+    [-.3,.68,-.08],[.1,.83,.08],[.32,.69,-.02],
+    [-.12,.91,-.22],[.18,.96,.22],[-.36,.78,.24],[.04,.72,-.25]
+  ];
+  const previewTilts=[[-.2,.1,.24],[.18,-.2,-.12],[-.12,.26,.08],[.22,.13,-.25],[-.1,-.28,.2],[.16,.34,-.16],[-.2,-.1,.13]];
+  const previewScale=.26;
+  const boxContents=new THREE.Group(); boxContents.visible=false; box.add(boxContents);
+  const previews=gifts.map((gift,i)=>{
+    const savedUserData=gift.group.userData;
+    gift.group.userData={};
+    const preview=gift.group.clone(true);
+    gift.group.userData=savedUserData;
+    preview.visible=true; preview.scale.multiplyScalar(previewScale);
+    preview.position.set(...previewSlots[i]); preview.rotation.x+=previewTilts[i][0];
+    preview.rotation.y+=previewTilts[i][1]; preview.rotation.z+=previewTilts[i][2];
+    preview.userData.baseY=preview.position.y;
+    preview.userData.baseRotation=preview.rotation.toArray();
+    boxContents.add(preview); return preview;
+  });
+
+  const ending=new THREE.Group(); ending.visible=false; ending.position.set(0,2.2,0); scene.add(ending);
+  const heartShape=new THREE.Shape();
+  heartShape.moveTo(0,-.58); heartShape.bezierCurveTo(-.25,-.28,-.85,.05,-.85,.53);
+  heartShape.bezierCurveTo(-.85,1.02,-.22,1.08,0,.62);
+  heartShape.bezierCurveTo(.22,1.08,.85,1.02,.85,.53);
+  heartShape.bezierCurveTo(.85,.05,.25,-.28,0,-.58);
+  const heart=mesh(ending,new THREE.ExtrudeGeometry(heartShape,{depth:.22,bevelEnabled:true,bevelSegments:4,steps:1,bevelSize:.06,bevelThickness:.06}),mat('#ff579e',.28),0,0,0);
+  heart.rotation.x=0;
+  mesh(ending,new THREE.SphereGeometry(.12,16,12),gold,-.48,.52,.2);
+  mesh(ending,new THREE.SphereGeometry(.12,16,12),gold,.48,.52,.2);
+
+  // A soft contact shadow and a little pedestal glow
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(2.5,48),new THREE.MeshBasicMaterial({color:'#ffacd0',transparent:true,opacity:.22}));
+  halo.rotation.x=-Math.PI/2; halo.position.y=.19; scene.add(halo);
+
+  let opened=false, openingComplete=false, introReady=false, butterfliesRemaining=0, current=-1, busy=false, ended=false;
+  let pointerDown=null, introStarted=0, animationToken=0;
+  const clock=new THREE.Clock();
+  const raycaster=new THREE.Raycaster(), pointer=new THREE.Vector2();
+  let dragging=false, lastX=0, lastY=0;
+  let sprayPointerId=null, sprayCursor=0, sprayNextEmission=0;
+  let butterflyMode='idle', butterflySequenceStart=0;
+  function giftHitTest(index,x,y){
+    const rect=renderer.domElement.getBoundingClientRect();
+    pointer.set((x-rect.left)/rect.width*2-1,-((y-rect.top)/rect.height*2-1));
+    raycaster.setFromCamera(pointer,camera);
+    return raycaster.intersectObject(gifts[index].group,true).length>0;
+  }
+  function emitSprayPuff(){
+    const spray=gifts[3].group.userData.spray, puff=spray[sprayCursor++%spray.length], i=sprayCursor;
+    puff.position.set(.31,.67,0); puff.userData.age=0;
+    puff.userData.velocity.set(2.2+(i%4)*.26,(Math.random()-.5)*.8,(Math.random()-.5)*.75);
+    puff.material.opacity=.42; puff.scale.setScalar(.55); puff.visible=true;
+  }
+  function startSpray(pointerId){
+    if(sprayPointerId!==null)return;
+    sprayPointerId=pointerId; sprayNextEmission=0;
+    sprayAudio.currentTime=0;
+    const playback=sprayAudio.play();
+    if(playback)playback.catch(error=>console.error('Could not play spray.mp3',error));
+  }
+  function stopSpray(pointerId){
+    if(sprayPointerId===null||(pointerId!==undefined&&pointerId!==sprayPointerId))return;
+    sprayPointerId=null; sprayAudio.pause(); sprayAudio.currentTime=0;
+  }
+  function attractButterflies(){
+    if(butterflyMode!=='idle')return;
+    butterflies.visible=true; butterflyMode='approach'; butterflySequenceStart=clock.getElapsedTime();
+    butterfliesRemaining=butterflies.children.length;
+    butterflies.children.forEach((butterfly,i)=>{
+      const angle=i*Math.PI*2/butterflies.children.length;
+      butterfly.visible=true;
+      butterfly.position.set(Math.cos(angle)*7.2,2.5+(i%3)*.25,Math.sin(angle)*7.2);
+      butterfly.userData.flightStart.copy(butterfly.position);
+    });
+  }
+  function completeIntroIfReady(){
+    if(!openingComplete||butterfliesRemaining>0||introReady)return;
+    introReady=true;
+    butterflyMode='idle'; butterflies.visible=false;
+    hint.textContent='The butterflies flew away! Tap to see your first gift.';
+    counter.textContent='A little magic ✨';
+    nextBtn.textContent='Continue →'; nextBtn.disabled=false;
+  }
+  function showGift(i){
+    gifts.forEach((gift,j)=>gift.group.visible=j===i);
+    if(i>=0){
+      const messages=[
+        'A real knife with a Barbie-pink handle — tap it for a little chime.',
+        'A glass snow globe — tap it for a Christmas tune.',
+        'A pink muffin — tap it to take a bite!',
+        'A pink pepper spray — press and hold to spray; release to stop.',
+        'A photo frame with teddy.png — tap to take a picture.',
+        'A butterfly bracelet — tap it to hear it sparkle.',
+        'A letter, from the heart — tap to open it.'
+      ];
+      hint.textContent = messages[i] + (i===6 ? ' — Happy birthday! Wishing you a day full of joy, laughter, and lovely surprises. 💗' : '');
+      counter.textContent=`Gift ${i+1} of ${gifts.length}`;
+      nextBtn.textContent=i===gifts.length-1?'Finish ✨':'Next gift →';
+      nextBtn.disabled=false;
+    } else {
+      hint.textContent='Tap the gift box to open your surprise · drag to orbit around it.';
+      counter.textContent='Tap the box'; nextBtn.disabled=true; nextBtn.textContent='Next gift →';
+    }
+  }
+  function reset(){
+    animationToken++;
+    opened=false; openingComplete=false; introReady=false; butterfliesRemaining=0; current=-1; busy=false; ended=false; lidPivot.rotation.x=0;
+    butterflyMode='idle';
+    lidPivot.position.y=2.12; box.position.set(0,0,0); box.rotation.set(0,0,0);
+    gifts.forEach(x=>{x.group.visible=false;x.group.position.set(0,2.8,0);x.group.rotation.fromArray(x.group.userData.initialRotation)});
+    butterflies.visible=false; butterflies.children.forEach(b=>b.visible=true);
+    boxContents.visible=false; previews.forEach((preview,i)=>{
+      preview.visible=true; preview.position.set(...previewSlots[i]); preview.rotation.fromArray(preview.userData.baseRotation);
+    });
+    const muffin=gifts[2].group.userData.muffin;
+    muffin.bites=0; muffin.versions.forEach((version,i)=>version.visible=i===0); muffin.crumbs.visible=false;
+    gifts[3].group.userData.spray.forEach(puff=>{puff.visible=false;puff.userData.age=0;});
+    gifts[4].group.userData.photoFlashMesh.visible=false;
+    gifts[1].group.userData.globePulse=0; gifts[5].group.userData.braceletSpin=0;
+    eatingAudio.pause(); eatingAudio.currentTime=0; stopSpray();
+    christmasAudio.pause(); christmasAudio.currentTime=0;
+    ending.visible=false; box.visible=true; showGift(-1);
+  }
+  function openBox(){
+    if(opened||busy)return;
+    opened=true; busy=true; openingComplete=false; introReady=false;
+    boxContents.visible=true; previews.forEach(preview=>preview.visible=true);
+    butterflies.visible=true; butterflyMode='opening'; introStarted=clock.getElapsedTime();
+    butterfliesRemaining=butterflies.children.length;
+    butterflies.children.forEach((butterfly,i)=>{
+      butterfly.visible=true;
+      butterfly.position.set((i%3-1)*.2,1.15+(i%3)*.16,(Math.floor(i/3)-1)*.14);
+      butterfly.userData.velocity.set((i%3-1)*.62+(Math.floor(i/3)-1)*.18,2.55+(i%3)*.22,(i%3-1)*.18);
+    });
+    const token=++animationToken;
+    const start=performance.now(), duration=1500, boxStartY=box.position.y;
+    function anim(t){
+      if(token!==animationToken)return;
+      const p=Math.min(1,(t-start)/duration), ease=1-Math.pow(1-p,3);
+      lidPivot.rotation.x=-1.72*ease;
+      lidPivot.position.y=2.12+.12*Math.sin(p*Math.PI);
+      box.position.y=boxStartY-.58*ease;
+      if(p<1) requestAnimationFrame(anim);
+      else {
+        busy=false; openingComplete=true;
+        hint.textContent='Blue butterflies are flying away with the magic...';
+        nextBtn.disabled=true; completeIntroIfReady();
+      }
+    }
+    requestAnimationFrame(anim);
+  }
+  function launchGift(index){
+    const gift=gifts[index].group, targetScale=gift.userData.targetScale, slot=previewSlots[index];
+    previews[index].visible=false; gift.visible=true;
+    gift.position.set(slot[0],box.position.y+slot[1],slot[2]);
+    gift.scale.setScalar(targetScale*previewScale);
+    const startPosition=gift.position.clone(), endY=2.7, start=performance.now(), duration=760;
+    const token=++animationToken; busy=true; nextBtn.disabled=true;
+    function tick(time){
+      if(token!==animationToken)return;
+      const p=Math.min(1,(time-start)/duration), ease=1-Math.pow(1-p,3);
+      if(index===0&&p>=.18){box.visible=false;boxContents.visible=false;}
+      gift.position.set(startPosition.x*(1-ease),startPosition.y+(endY-startPosition.y)*ease+.36*Math.sin(p*Math.PI),startPosition.z*(1-ease));
+      gift.scale.setScalar(targetScale*(previewScale+(1-previewScale)*ease));
+      gift.rotation.y=Math.sin(p*Math.PI)*.34;
+      if(p<1)requestAnimationFrame(tick);
+      else {gift.position.y=endY;gift.rotation.y=gift.userData.initialRotation[1];busy=false;nextBtn.disabled=false;}
+    }
+    requestAnimationFrame(tick);
+  }
+  function interactGift(index){
+    const gift=gifts[index].group;
+    if(index===0){
+      playTone(1046,.48,'sine',.075,0,740); playTone(1568,.3,'triangle',.035,.04);
+    }else if(index===1){
+      playClip(christmasAudio,'chirstmas.mp3');
+      gift.userData.globePulse=performance.now()+1100;
+      hint.textContent='A Christmas tune plays as Santa rides inside the snow globe.';
+    }else if(index===2){
+      const muffin=gift.userData.muffin;
+      if(muffin.bites>=muffin.totalBites)return;
+      playClip(eatingAudio,'minecrafteating.mp3');
+      muffin.versions[muffin.bites].visible=false;
+      muffin.bites++;
+      if(muffin.bites===muffin.totalBites){
+        muffin.crumbs.visible=true;
+        hint.textContent='All gone! You ate the whole pink muffin. 🍰';
+      }else{
+        muffin.versions[muffin.bites].visible=true;
+        hint.textContent=`Yum! ${muffin.bites} of ${muffin.totalBites} bites — tap again.`;
+      }
+    }else if(index===3){
+      return;
+    }else if(index===4){
+      playNoise(.13,2600,.075); playTone(880,.12,'square',.025,.04,500);
+      gift.userData.photoFlash=performance.now()+180;
+      gift.userData.photoFlashMesh.visible=true;
+      hint.textContent='Click! A teddy memory captured.';
+    }else if(index===5){
+      [880,1175,1397].forEach((note,i)=>playTone(note,.28,'sine',.04,i*.1));
+      gift.userData.braceletSpin=performance.now()+900;
+      attractButterflies();
+      hint.textContent='Blue butterflies flutter to the bracelet, then fly away again.';
+    }else{
+      playNoise(.32,700,.045); playTone(659,.22,'sine',.035,.04);
+      hint.textContent='A little note, opened just for you.';
+    }
+  }
+  function next(){
+    if(busy)return;
+    if(!opened){openBox();return;}
+    if(current===-1){
+      if(!introReady)return;
+      butterflies.visible=false; current=0; showGift(current); launchGift(current);
+      return;
+    }
+    if(ended)return;
+    if(current===2&&gifts[2].group.userData.muffin.bites<gifts[2].group.userData.muffin.totalBites){
+      hint.textContent='Keep tapping the muffin for all three bites before moving on.';
+      return;
+    }
+    stopSpray(); christmasAudio.pause(); christmasAudio.currentTime=0;
+    eatingAudio.pause(); eatingAudio.currentTime=0;
+    if(current===gifts.length-1){
+      gifts.forEach(item=>item.group.visible=false);
+      boxContents.visible=false; box.visible=false;
+      ending.visible=true; ended=true; nextBtn.disabled=true; nextBtn.textContent='The end 💗';
+      hint.textContent='That’s everything — I hope your day is as lovely as you are. 💗';
+      counter.textContent='Surprise complete';
+      return;
+    }
+    current++; showGift(current); launchGift(current);
+  }
+  nextBtn.addEventListener('click',next);
+  resetBtn.addEventListener('click',reset);
+  renderer.domElement.addEventListener('pointerdown',e=>{
+    pointerDown={x:e.clientX,y:e.clientY,id:e.pointerId};
+    dragging=true; lastX=e.clientX; lastY=e.clientY;
+    if(opened&&current===3&&!busy&&giftHitTest(3,e.clientX,e.clientY)){
+      dragging=false; startSpray(e.pointerId);
+      renderer.domElement.setPointerCapture(e.pointerId);
+    }
+  });
+  renderer.domElement.addEventListener('pointerup',e=>{
+    stopSpray(e.pointerId);
+    if(!pointerDown||pointerDown.id!==e.pointerId)return;
+    const moved=Math.hypot(e.clientX-pointerDown.x,e.clientY-pointerDown.y); pointerDown=null;
+    dragging=false;
+    if(moved<9){
+      if(!opened) openBox();
+      else if(introReady&&current===-1) next();
+      else if(current>=0&&!busy&&current!==3&&giftHitTest(current,e.clientX,e.clientY))interactGift(current);
+    }
+  });
+  window.addEventListener('pointerup',e=>{dragging=false;stopSpray(e.pointerId);});
+  renderer.domElement.addEventListener('pointercancel',e=>{dragging=false;stopSpray(e.pointerId);});
+  window.addEventListener('blur',()=>stopSpray());
+  renderer.domElement.addEventListener('wheel',e=>{
+  orbitRadius=THREE.MathUtils.clamp(orbitRadius+e.deltaY*.008,5.2,14.5);
+  },{passive:true});
+  renderer.domElement.addEventListener('pointermove',e=>{
+    if(!dragging)return;
+  const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;
+  orbitTheta-=dx*.008;
+  orbitPhi=THREE.MathUtils.clamp(orbitPhi+dy*.008,.035,Math.PI-.035);
+  });
+
+  function resize(){camera.aspect=innerWidth/innerHeight;camera.fov=innerWidth<600?44:40;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
+  window.addEventListener('resize',resize);
+  function animate(){
+    requestAnimationFrame(animate);
+    const dt=Math.min(clock.getDelta(),.05), t=clock.elapsedTime;
+    sparkles.rotation.y=t*.08;
+    sparkles.children.forEach((s,i)=>{s.position.y+=Math.sin(t*1.4+i)*.0008;s.rotation.y+=.01;});
+    const horizontal=orbitRadius*Math.sin(orbitPhi);
+    camera.position.set(
+      cameraTarget.x+horizontal*Math.sin(orbitTheta),
+      cameraTarget.y+orbitRadius*Math.cos(orbitPhi),
+      cameraTarget.z+horizontal*Math.cos(orbitTheta)
+    );
+    camera.lookAt(cameraTarget);
+    if(!opened){box.position.y=.035*Math.sin(t*1.6);box.rotation.x=Math.sin(t*.35)*.045;}
+    if(boxContents.visible)boxContents.children.forEach((preview,i)=>{
+      preview.position.y=preview.userData.baseY+Math.sin(t*1.7+i)*.035;
+      const base=preview.userData.baseRotation;
+      preview.rotation.set(base[0],base[1]+Math.sin(t+i)*.04,base[2]);
+    });
+    if(opened&&current>=0&&gifts[current]){
+      const gift=gifts[current].group;
+      const now=performance.now();
+      if(sprayPointerId!==null&&current===3&&now>=sprayNextEmission){
+        emitSprayPuff(); sprayNextEmission=now+45;
+      }
+      if(!busy)gift.rotation.y=Math.sin(t*.7)*.12;
+      if(gift.userData.globePulse>performance.now()){
+        gift.rotation.x=Math.sin((gift.userData.globePulse-performance.now())*.012)*.17;
+      }else gift.rotation.x=0;
+      if(gift.userData.braceletSpin>performance.now()){
+        gift.rotation.z=Math.sin((gift.userData.braceletSpin-performance.now())*.016)*.3;
+      }else gift.rotation.z=0;
+      if(gift.userData.photoFlash>performance.now())gift.userData.photoFlashMesh.visible=true;
+      else if(gift.userData.photoFlashMesh)gift.userData.photoFlashMesh.visible=false;
+      if(gift.userData.snow) gift.userData.snow.forEach((flake,i)=>{
+        flake.position.y-=.006+(i%4)*.001;
+        if(flake.position.y<-.17) flake.position.y=.61;
+      });
+      if(gift.userData.spray)gift.userData.spray.forEach(puff=>{
+        if(!puff.visible)return;
+        puff.userData.age+=dt;
+        puff.position.addScaledVector(puff.userData.velocity,dt);
+        const remaining=Math.max(0,1-puff.userData.age/.9);
+        puff.material.opacity=.42*remaining;
+        puff.scale.setScalar(.55+puff.userData.age*.75);
+        if(remaining===0)puff.visible=false;
+      });
+    }
+    if(butterflies.visible&&butterflyMode==='opening'){
+      const elapsed=t-introStarted;
+      butterflies.children.forEach((butterfly,i)=>{
+        if(!butterfly.visible)return;
+        const phase=elapsed*1.25+i*.83;
+        butterfly.position.addScaledVector(butterfly.userData.velocity,dt);
+        butterfly.userData.velocity.y+=.2*dt;
+        butterfly.position.x+=Math.sin(phase)*.008;
+        butterfly.rotation.y=Math.sin(phase)*.65;
+        butterfly.userData.left.rotation.y=Math.sin(t*15+i)*.72;
+        butterfly.userData.right.rotation.y=-Math.sin(t*15+i)*.72;
+        if(butterfly.position.y>7.5||Math.abs(butterfly.position.x)>6.5||elapsed>4.2){
+          butterfly.visible=false; butterfliesRemaining--; completeIntroIfReady();
+        }
+      });
+    }else if(butterflies.visible&&butterflyMode==='approach'){
+      const p=THREE.MathUtils.clamp((t-butterflySequenceStart)/1.2,0,1), ease=1-Math.pow(1-p,3);
+      const center=gifts[5].group.position;
+      butterflies.children.forEach((butterfly,i)=>{
+        const angle=i*Math.PI*2/butterflies.children.length;
+        const target=center.clone().add(new THREE.Vector3(Math.cos(angle)*.62,Math.sin(angle*1.7)*.32,Math.sin(angle)*.62));
+        butterfly.position.lerpVectors(butterfly.userData.flightStart,target,ease);
+        butterfly.rotation.y=Math.sin(t*4+i)*.6;
+        butterfly.userData.left.rotation.y=Math.sin(t*15+i)*.72;
+        butterfly.userData.right.rotation.y=-Math.sin(t*15+i)*.72;
+      });
+      if(p>=1){butterflyMode='hover';butterflySequenceStart=t;}
+    }else if(butterflies.visible&&butterflyMode==='hover'){
+      const center=gifts[5].group.position;
+      butterflies.children.forEach((butterfly,i)=>{
+        const angle=i*Math.PI*2/butterflies.children.length+(t-butterflySequenceStart)*2.1;
+        butterfly.position.set(center.x+Math.cos(angle)*.62,center.y+Math.sin(angle*1.7)*.32,center.z+Math.sin(angle)*.62);
+        butterfly.rotation.y=Math.sin(angle)*.65;
+        butterfly.userData.left.rotation.y=Math.sin(t*15+i)*.72;
+        butterfly.userData.right.rotation.y=-Math.sin(t*15+i)*.72;
+      });
+      if(t-butterflySequenceStart>=1.5){
+        butterflyMode='depart'; butterflySequenceStart=t; butterfliesRemaining=butterflies.children.length;
+        const centerPoint=gifts[5].group.position;
+        butterflies.children.forEach(butterfly=>{
+          const direction=butterfly.position.clone().sub(centerPoint).add(new THREE.Vector3(0,1.7,0)).normalize();
+          butterfly.userData.velocity.copy(direction.multiplyScalar(2.8));
+        });
+      }
+    }else if(butterflies.visible&&butterflyMode==='depart'){
+      const elapsed=t-butterflySequenceStart;
+      butterflies.children.forEach((butterfly,i)=>{
+        if(!butterfly.visible)return;
+        butterfly.position.addScaledVector(butterfly.userData.velocity,dt);
+        butterfly.userData.velocity.y+=.16*dt;
+        butterfly.rotation.y=Math.sin(t*2+i)*.65;
+        butterfly.userData.left.rotation.y=Math.sin(t*15+i)*.72;
+        butterfly.userData.right.rotation.y=-Math.sin(t*15+i)*.72;
+        if(butterfly.position.y>7.5||Math.abs(butterfly.position.x)>7.5||elapsed>4){
+          butterfly.visible=false; butterfliesRemaining--;
+        }
+      });
+      if(butterfliesRemaining===0){butterflies.visible=false;butterflyMode='idle';}
+    }
+    if(ending.visible){ending.rotation.y=Math.sin(t*.8)*.16; ending.position.y=2.2+Math.sin(t*1.6)*.08;}
+    renderer.render(scene,camera);
+  }
+  reset(); animate();
+} catch(err) {
+  errorBox.style.display='block';
+  errorBox.innerHTML='<h2>Could not start the 3D scene</h2><p>Check that WebGL is enabled, connect to the internet for Three.js, and open this file through a local server.</p><pre></pre>';
+  errorBox.querySelector('pre').textContent=String(err);
+  console.error(err);
+}
+</script>
+</body>
+</html>
